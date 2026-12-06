@@ -61,6 +61,7 @@ public class FetcherRegistry {
 			addDefaultFetcher(MACFetcher.ID);
 			addDefaultFetcher(MACVendorFetcher.ID);
 			addDefaultFetcher(CommentFetcher.ID);
+			addDefaultFetcher(OpenerColumnFetcher.ID);
 		}
 		else {
 			var fetcherPrefs = fetcherPrefValue.split("###");
@@ -127,6 +128,15 @@ public class FetcherRegistry {
 			index++;
 		}
 		return -1;
+	}
+
+  /**
+   * Checks whether a fetcher with the given id is registered at all.
+   * Useful for distinguishing a typo in a fetcher reference from a fetcher
+   * that is registered but not currently selected.
+   */
+	public boolean isRegisteredFetcher(String id) {
+		return registeredFetchers.containsKey(id);
 	}
 
   /**

@@ -4,6 +4,7 @@ import net.azib.ipscan.config.Version;
 import net.azib.ipscan.gui.feeders.AbstractFeederGUI;
 import org.junit.Test;
 
+import java.io.File;
 import java.io.IOException;
 
 import static org.junit.Assert.assertEquals;
@@ -17,11 +18,11 @@ import static org.mockito.Mockito.verify;
  * @author Anton Keks
  */
 public class TXTExporterTest extends AbstractExporterTestCase {
-	
+
 	protected Exporter createExporter() {
 		return new TXTExporter();
 	}
-	
+
 	@Test
 	public void testPad() {
 		assertEquals("a               ", ((TXTExporter)exporter).pad("a", 1));
@@ -30,7 +31,7 @@ public class TXTExporterTest extends AbstractExporterTestCase {
 		assertEquals("                ", ((TXTExporter)exporter).pad(null, 5));
 		assertEquals("5               ", ((TXTExporter)exporter).pad(5, 5));
 	}
-	
+
 	@Test
 	public void testHeaderWithoutAppend() throws IOException {
 		exporter.start(outputStream, "feederstuff");
@@ -51,15 +52,15 @@ public class TXTExporterTest extends AbstractExporterTestCase {
 	@Test
 	public void testFetchersWithAppend() throws IOException {
 		super.testFetchersWithAppend();
-		assertTrue(((TXTExporter)exporter).padLengths != null);		
+		assertTrue(((TXTExporter)exporter).padLengths != null);
 	}
 
 	@Test
 	public void testFetchersWithoutAppend() throws IOException {
 		super.testFetchersWithoutAppend();
-		assertTrue(((TXTExporter)exporter).padLengths != null);		
+		assertTrue(((TXTExporter)exporter).padLengths != null);
 	}
-	
+
 	@Test
 	public void testFeederInfo() throws IOException {
 		exporter.start(outputStream, "192.168.1.1 - 192.168.3.255");
@@ -69,7 +70,8 @@ public class TXTExporterTest extends AbstractExporterTestCase {
 
 	@Test
 	public void importFromFile() throws Exception {
-		var file = getClass().getResource("import.txt").getPath();
+		// toURI() decodes percent-encoding (e.g. %20 for spaces in the path)
+		var file = new File(getClass().getResource("import.txt").toURI()).getPath();
 		var feederGUI = mock(AbstractFeederGUI.class);
 
 		var results = ((TXTExporter) exporter).importResults(file, feederGUI);
@@ -80,7 +82,8 @@ public class TXTExporterTest extends AbstractExporterTestCase {
 
 	@Test
 	public void importFromFileOfNonRangeFeeder() throws Exception {
-		var file = getClass().getResource("import-file-feeder.txt").getPath();
+		// toURI() decodes percent-encoding (e.g. %20 for spaces in the path)
+		var file = new File(getClass().getResource("import-file-feeder.txt").toURI()).getPath();
 		var feederGUI = mock(AbstractFeederGUI.class);
 
 		var results = ((TXTExporter) exporter).importResults(file, feederGUI);
@@ -91,7 +94,8 @@ public class TXTExporterTest extends AbstractExporterTestCase {
 
 	@Test
 	public void importFromBrokenFile() throws Exception {
-		var file = getClass().getResource("import-broken.txt").getPath();
+		// toURI() decodes percent-encoding (e.g. %20 for spaces in the path)
+		var file = new File(getClass().getResource("import-broken.txt").toURI()).getPath();
 		var feederGUI = mock(AbstractFeederGUI.class);
 
 		var results = ((TXTExporter) exporter).importResults(file, feederGUI);
