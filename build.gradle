@@ -373,11 +373,11 @@ task 'win-installer'(dependsOn: 'win64') {
         ant.copy(file: launcherExePath(), tofile: "${installerDir}/AppFiles/ipscan.exe")
         ant.copy(file: "build/installer/win/${project.name}.jar", tofile: "${installerDir}/AppFiles/ipscan.jar")
         if (platform.startsWith('win')) {
-            exec("cmd /c $nsis\\makensis.exe Installer\\Installer.nsi", installerDir)
+            exec("cmd /c $nsis\\makensis.exe /INPUTCHARSET UTF8 Installer\\Installer.nsi", installerDir)
         }
         else {
             println("Building of Windows Installer is not supported on other platforms")
-            exec("wine $nsis/makensis.exe Installer/Installer.nsi", installerDir)
+            exec("wine $nsis/makensis.exe /INPUTCHARSET UTF8 Installer/Installer.nsi", installerDir)
         }
         ant.move(file: "${installerDir}/ipscan-$version-setup.exe", todir: "build/libs")
         exec("git checkout ${installerDir}/InstallerConfig.nsh")
