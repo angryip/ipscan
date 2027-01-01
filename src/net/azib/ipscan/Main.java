@@ -43,6 +43,11 @@ public class Main {
 	 * <tt>-XstartOnFirstThread</tt>
 	 */
 	public static void main(String... args) {
+		if (Platform.UNSUPPORTED_WINDOWS) {
+			showFallbackError(Version.NAME + " requires Windows 10 or newer, but you have " + System.getProperty("os.name") + ".\nYou can try version 3.9.2 instead.");
+			return;
+		}
+
 		GUI gui = null;
 		try {
 			var startTime = System.currentTimeMillis();

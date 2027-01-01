@@ -28,6 +28,9 @@ public class Platform {
 	/** Crippled-down version of Windows (no RawSockets, TCP rate limiting, etc */
 	public static final boolean CRIPPLED_WINDOWS = WINDOWS && !OS_NAME.contains("Server") && between(parseDouble(System.getProperty("os.version").substring(0, 3)), 5.1, 6.1);
 
+	/** SWT silently exits the whole process on these versions, unless its check is disabled */
+	public static final boolean UNSUPPORTED_WINDOWS = WINDOWS && parseDouble(System.getProperty("os.version")) < 10 && !Boolean.getBoolean("swt.disableWindowsVersionCheck");
+
 	private static boolean between(double x, double min, double max) {
 		return x >= min && x < max;
 	}

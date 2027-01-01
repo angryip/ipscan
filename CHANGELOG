@@ -1,6 +1,7 @@
 3.12.3:
 - Windows installer: fix broken non-ASCII characters in translations, improve Italian #569
 - Text File feeder: scan whole networks specified in CIDR notation, e.g. 192.168.0.0/24 #470 #404
+- Windows: show an error on unsupported versions older than Windows 10 instead of silently exiting #488
 
 3.12.2:
 - Windows installer: Italian and Spanish translations and file properties #562
