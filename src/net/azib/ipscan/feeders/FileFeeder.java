@@ -34,15 +34,23 @@ import static net.azib.ipscan.util.InetAddressUtils.HOSTNAME_REGEX;
 public class FileFeeder extends AbstractFeeder {
 	
 	private static final Pattern PORT_REGEX = Pattern.compile("\\d{1,5}\\b");
+	private static final Pattern IPV4_REGEX = Pattern.compile("[\\d.]+");
+	/** Prefix length after an IPv4 address, but not a part of a longer URL path */
+	private static final Pattern CIDR_REGEX = Pattern.compile("/([12]\\d|3[0-2]|[1-9])(?![\\w/]|\\.\\w)");
 	
 	static final Logger LOG = LoggerFactory.getLogger();
 	
 	/** Found IP address Strings are put here */
 	private Map<String, ScanningSubject> foundHosts;
 	private Iterator<ScanningSubject> foundIPAddressesIterator;
+	/** Networks in CIDR notation, iterated lazily after the single hosts */
+	private Map<String, RangeFeeder> foundNetworks;
+	private Iterator<RangeFeeder> foundNetworksIterator;
+	private RangeFeeder currentNetwork;
 	private List<NetworkInterface> networkInterfaces = List.of();
 	
-	private int currentIndex;
+	private long currentIndex;
+	private long totalCount;
 
 	public String getId() {
 		return "feeder.file";
@@ -92,7 +100,9 @@ public class FileFeeder extends AbstractFeeder {
 
 	private void findHosts(Reader reader) {
 		currentIndex = 0;
+		totalCount = 0;
 		foundHosts = new LinkedHashMap<>();
+		foundNetworks = new LinkedHashMap<>();
 		var startTime = System.currentTimeMillis();
 
 		try (var fileReader = new BufferedReader(reader)) {
@@ -104,6 +114,13 @@ public class FileFeeder extends AbstractFeeder {
 					try {
 						var host = matcher.group();
 						if (host.equals(Version.OWN_HOST)) continue;
+
+						var cidrMatcher = CIDR_REGEX.matcher(fileLine).region(matcher.end(), fileLine.length());
+						if (IPV4_REGEX.matcher(host).matches() && cidrMatcher.lookingAt()) {
+							addNetwork(host, Integer.parseInt(cidrMatcher.group(1)));
+							continue;
+						}
+
 						var subject = foundHosts.get(host);
 						if (subject == null) {
 							var address = InetAddress.getByName(host);
@@ -126,7 +143,8 @@ public class FileFeeder extends AbstractFeeder {
 				}
 			}
 			LOG.fine("File processed in " + (System.currentTimeMillis() - startTime) + " ms");
-			if (foundHosts.isEmpty()) {
+			totalCount += foundHosts.size();
+			if (totalCount == 0) {
 				throw new FeederException("file.nothingFound");
 			}
 		}
@@ -135,23 +153,35 @@ public class FileFeeder extends AbstractFeeder {
 		}
 
 		foundIPAddressesIterator = foundHosts.values().iterator();
+		foundNetworksIterator = foundNetworks.values().iterator();
+	}
+
+	private void addNetwork(String host, int prefixBits) throws UnknownHostException {
+		var netmask = InetAddressUtils.parseNetmask(prefixBits);
+		var address = InetAddress.getByName(host);
+		var start = InetAddressUtils.startRangeByNetmask(address, netmask).getHostAddress();
+		var end = InetAddressUtils.endRangeByNetmask(address, netmask).getHostAddress();
+		if (foundNetworks.putIfAbsent(start + "/" + prefixBits, new RangeFeeder(start, end)) == null)
+			totalCount += 1L << (32 - prefixBits);
 	}
 	
 	public int percentageComplete() {
-		return Math.round((float) currentIndex * 100 / foundHosts.size());
+		return Math.round((float) currentIndex * 100 / totalCount);
 	}
 
 	public boolean hasNext() {
-		return foundIPAddressesIterator.hasNext();
+		return foundIPAddressesIterator.hasNext() || currentNetwork != null && currentNetwork.hasNext() || foundNetworksIterator.hasNext();
 	}
 
 	public ScanningSubject next() {
 		currentIndex++;
-		return foundIPAddressesIterator.next();
+		if (foundIPAddressesIterator.hasNext()) return foundIPAddressesIterator.next();
+		if (currentNetwork == null || !currentNetwork.hasNext()) currentNetwork = foundNetworksIterator.next();
+		return currentNetwork.next();
 	}
 
 	public String getInfo() {
 		// let's return the number of found addresses
-		return Integer.toString(foundHosts.size());
+		return Long.toString(totalCount);
 	}
 }
