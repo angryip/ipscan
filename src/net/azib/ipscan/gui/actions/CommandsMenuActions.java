@@ -24,6 +24,10 @@ import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.widgets.TableItem;
+
+import static java.util.Arrays.stream;
+import static java.util.stream.Collectors.joining;
 
 /**
  * Commands and Context menu Actions.
@@ -146,7 +150,7 @@ public class CommandsMenuActions {
 	}
 	
 	/**
-	 * Copies currently selected IP to the clipboard.
+	 * Copies currently selected IPs to the clipboard, one per line.
 	 * Used as both menu item listener and key down listener.
 	 */
 	public static final class CopyIP implements Listener {
@@ -159,14 +163,14 @@ public class CommandsMenuActions {
 		public void handleEvent(Event event) {
 			if (event.type == SWT.KeyDown) {
 				// if this is not Ctrl+C or nothing is selected, then simply do nothing
-				if ((event.keyCode != 'c' && event.stateMask != SWT.MOD1) || resultTable.getSelectionIndex() < 0)
+				if (event.keyCode != 'c' || event.stateMask != SWT.MOD1 || resultTable.getSelectionIndex() < 0)
 					return;
 			}
 			else {
 				// if selected from the menu, check selection
 				checkSelection(resultTable);
 			}
-			copyToClipboard(event, resultTable.getItem(resultTable.getSelectionIndex()).getText());
+			copyToClipboard(event, stream(resultTable.getSelection()).map(TableItem::getText).collect(joining(System.lineSeparator())));
 		}
 	}
 
