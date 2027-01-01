@@ -58,6 +58,11 @@ public class OpenerLauncherTest {
 		assertEquals("'HOSTNAME'$$$'127.0.0.1'xxx${}", ol.prepareOpenerStringForItem("${fetcher.hostname}$$$${fetcher.ip}xxx${}", 0, true));
 		assertEquals("http://'127.0.0.1':80/www", ol.prepareOpenerStringForItem("http://${fetcher.ip}:80/www", 0, true));
 				
+		// backslashes and dollars in values must survive the replacement, otherwise shell quoting can be escaped
+		result.setValue(1, "a';id;'$1\\");
+		assertEquals("echo 'a'\\'';id;'\\''$1\\'", ol.prepareOpenerStringForItem("echo ${fetcher.hostname}", 0, true));
+		assertEquals("http://a';id;'$1\\/", ol.prepareOpenerStringForItem("http://${fetcher.hostname}/", 0, false));
+
 		try {
 			ol.prepareOpenerStringForItem("${noSuchFetcher}", 0, false);
 			fail();
