@@ -1,3 +1,6 @@
+3.12.4:
+- Text File feeder: scan IP ranges, e.g. 192.168.0.1-192.168.0.50 (without spaces) #56 #96 #234
+
 3.12.3:
 - Windows installer: fix broken non-ASCII characters in translations, improve Italian #569
 - Text File feeder: scan whole networks specified in CIDR notation, e.g. 192.168.0.0/24 #470 #404

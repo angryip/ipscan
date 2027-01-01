@@ -147,21 +147,45 @@ public class FileFeederTest {
 	@Test
 	public void networksInCIDRNotation() {
 		var feeder = new FileFeeder(new StringReader("10.0.1.77/30\n10.0.1.76/30\n1.2.3.4:80\n10.0.0.255/31."));
-		assertEquals("7", feeder.getInfo());
-		var addresses = new ArrayList<String>();
-		while (feeder.hasNext()) addresses.add(feeder.next().getAddress().getHostAddress());
-		assertEquals(List.of("1.2.3.4", "10.0.1.76", "10.0.1.77", "10.0.1.78", "10.0.1.79", "10.0.0.254", "10.0.0.255"), addresses);
-		assertEquals(100, feeder.percentageComplete());
+		assertAddresses(feeder, "1.2.3.4", "10.0.1.76", "10.0.1.77", "10.0.1.78", "10.0.1.79", "10.0.0.254", "10.0.0.255");
+	}
+
+	@Test
+	public void ranges() {
+		var feeder = new FileFeeder(new StringReader("10.0.0.254-10.0.1.1\n10.0.0.254-10.0.1.1, 2.126.99.62-2.126.99.60\n1.2.3.4:80\n7.7.7.7-7.7.7.7"));
+		assertAddresses(feeder, "1.2.3.4", "10.0.0.254", "10.0.0.255", "10.0.1.0", "10.0.1.1", "2.126.99.62", "2.126.99.61", "2.126.99.60", "7.7.7.7");
+	}
+
+	@Test
+	public void rangeSameAsNetworkIsScannedOnce() {
+		assertAddressCount("10.0.0.0/30 10.0.0.0-10.0.0.3", 4);
+	}
+
+	@Test
+	public void notRanges() {
+		assertAddressCount("10.0.0.1 - 10.0.0.9", 2);
+		assertAddressCount("10.0.0.1-", 1);
+		assertAddressCount("10.0.0.1-50", 1);
+		assertAddressCount("10.0.0.1-::1", 2);
 	}
 
 	@Test
 	public void largeNetworksAreNotLoadedIntoMemory() {
 		assertEquals("2147483648", new FileFeeder(new StringReader("128.0.0.0/1")).getInfo());
+		assertEquals("2147483648", new FileFeeder(new StringReader("0.0.0.0-127.255.255.255")).getInfo());
 	}
 
 	@Test
 	public void notNetworks() {
 		assertAddressCount("http://1.2.3.4/24/page http://1.2.3.5/24.html 1.2.3.6/33 1.2.3.7/0 1.2.3.8/240 ::1/64", 6);
+	}
+
+	private void assertAddresses(FileFeeder feeder, String... expected) {
+		assertEquals(String.valueOf(expected.length), feeder.getInfo());
+		var addresses = new ArrayList<String>();
+		while (feeder.hasNext()) addresses.add(feeder.next().getAddress().getHostAddress());
+		assertEquals(List.of(expected), addresses);
+		assertEquals(100, feeder.percentageComplete());
 	}
 
 	private void assertAddressCount(String s, int addressCount) {

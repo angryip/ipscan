@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 
 import static java.util.logging.Level.WARNING;
 import static net.azib.ipscan.util.InetAddressUtils.HOSTNAME_REGEX;
+import static net.azib.ipscan.util.OctetConverter.octetsToInt;
 
 /**
  * Feeder, taking IP addresses from text files in any format.
@@ -43,10 +44,10 @@ public class FileFeeder extends AbstractFeeder {
 	/** Found IP address Strings are put here */
 	private Map<String, ScanningSubject> foundHosts;
 	private Iterator<ScanningSubject> foundIPAddressesIterator;
-	/** Networks in CIDR notation, iterated lazily after the single hosts */
-	private Map<String, RangeFeeder> foundNetworks;
-	private Iterator<RangeFeeder> foundNetworksIterator;
-	private RangeFeeder currentNetwork;
+	/** Ranges and networks in CIDR notation, iterated lazily after the single hosts */
+	private Map<String, RangeFeeder> foundRanges;
+	private Iterator<RangeFeeder> foundRangesIterator;
+	private RangeFeeder currentRange;
 	private List<NetworkInterface> networkInterfaces = List.of();
 	
 	private long currentIndex;
@@ -102,7 +103,7 @@ public class FileFeeder extends AbstractFeeder {
 		currentIndex = 0;
 		totalCount = 0;
 		foundHosts = new LinkedHashMap<>();
-		foundNetworks = new LinkedHashMap<>();
+		foundRanges = new LinkedHashMap<>();
 		var startTime = System.currentTimeMillis();
 
 		try (var fileReader = new BufferedReader(reader)) {
@@ -115,10 +116,18 @@ public class FileFeeder extends AbstractFeeder {
 						var host = matcher.group();
 						if (host.equals(Version.OWN_HOST)) continue;
 
-						var cidrMatcher = CIDR_REGEX.matcher(fileLine).region(matcher.end(), fileLine.length());
-						if (IPV4_REGEX.matcher(host).matches() && cidrMatcher.lookingAt()) {
-							addNetwork(host, Integer.parseInt(cidrMatcher.group(1)));
-							continue;
+						if (IPV4_REGEX.matcher(host).matches()) {
+							var cidrMatcher = CIDR_REGEX.matcher(fileLine).region(matcher.end(), fileLine.length());
+							if (cidrMatcher.lookingAt()) {
+								addNetwork(host, Integer.parseInt(cidrMatcher.group(1)));
+								continue;
+							}
+							var endIP = findRangeEnd(fileLine, matcher.end());
+							if (endIP != null) {
+								addRange(InetAddress.getByName(host), InetAddress.getByName(endIP));
+								matcher.find(); // skip the end address
+								continue;
+							}
 						}
 
 						var subject = foundHosts.get(host);
@@ -153,16 +162,31 @@ public class FileFeeder extends AbstractFeeder {
 		}
 
 		foundIPAddressesIterator = foundHosts.values().iterator();
-		foundNetworksIterator = foundNetworks.values().iterator();
+		foundRangesIterator = foundRanges.values().iterator();
 	}
 
 	private void addNetwork(String host, int prefixBits) throws UnknownHostException {
 		var netmask = InetAddressUtils.parseNetmask(prefixBits);
 		var address = InetAddress.getByName(host);
-		var start = InetAddressUtils.startRangeByNetmask(address, netmask).getHostAddress();
-		var end = InetAddressUtils.endRangeByNetmask(address, netmask).getHostAddress();
-		if (foundNetworks.putIfAbsent(start + "/" + prefixBits, new RangeFeeder(start, end)) == null)
-			totalCount += 1L << (32 - prefixBits);
+		addRange(InetAddressUtils.startRangeByNetmask(address, netmask), InetAddressUtils.endRangeByNetmask(address, netmask));
+	}
+
+	/** Spaces around the dash are not supported, because our own exported files contain the scanned range in this format */
+	private String findRangeEnd(String text, int startIPEnd) {
+		if (startIPEnd >= text.length() || text.charAt(startIPEnd) != '-') return null;
+		var matcher = HOSTNAME_REGEX.matcher(text).region(startIPEnd + 1, text.length());
+		return matcher.lookingAt() && IPV4_REGEX.matcher(matcher.group()).matches() ? matcher.group() : null;
+	}
+
+	private void addRange(InetAddress startIP, InetAddress endIP) {
+		var start = startIP.getHostAddress();
+		var end = endIP.getHostAddress();
+		if (foundRanges.putIfAbsent(start + "-" + end, new RangeFeeder(start, end)) == null)
+			totalCount += Math.abs(toLong(endIP) - toLong(startIP)) + 1;
+	}
+
+	private static long toLong(InetAddress address) {
+		return Integer.toUnsignedLong(octetsToInt(address.getAddress()));
 	}
 	
 	public int percentageComplete() {
@@ -170,14 +194,14 @@ public class FileFeeder extends AbstractFeeder {
 	}
 
 	public boolean hasNext() {
-		return foundIPAddressesIterator.hasNext() || currentNetwork != null && currentNetwork.hasNext() || foundNetworksIterator.hasNext();
+		return foundIPAddressesIterator.hasNext() || currentRange != null && currentRange.hasNext() || foundRangesIterator.hasNext();
 	}
 
 	public ScanningSubject next() {
 		currentIndex++;
 		if (foundIPAddressesIterator.hasNext()) return foundIPAddressesIterator.next();
-		if (currentNetwork == null || !currentNetwork.hasNext()) currentNetwork = foundNetworksIterator.next();
-		return currentNetwork.next();
+		if (currentRange == null || !currentRange.hasNext()) currentRange = foundRangesIterator.next();
+		return currentRange.next();
 	}
 
 	public String getInfo() {
