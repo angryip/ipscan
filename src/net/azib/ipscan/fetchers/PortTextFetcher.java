@@ -12,7 +12,9 @@ import net.azib.ipscan.core.ScanningSubject;
 import net.azib.ipscan.gui.fetchers.PortTextFetcherPrefs;
 
 import java.io.BufferedReader;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.*;
 import java.util.Iterator;
@@ -34,6 +36,7 @@ import static net.azib.ipscan.fetchers.PortsFetcher.PARAMETER_OPEN_PORTS;
  */
 public abstract class PortTextFetcher extends AbstractFetcher {
 	private static final Logger LOG = LoggerFactory.getLogger();
+	static final int MAX_RESPONSE_BYTES = 64 * 1024;
 	
 	private ScannerConfig scannerConfig;
 
@@ -63,7 +66,7 @@ public abstract class PortTextFetcher extends AbstractFetcher {
 
 				socket.getOutputStream().write(textToSend.getBytes());
 
-				var in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+				var in = new BufferedReader(new InputStreamReader(limit(socket.getInputStream())));
 				String line;
 				var linesRead = 0;
 				while ((line = in.readLine()) != null && linesRead++ < 100) {
@@ -90,6 +93,20 @@ public abstract class PortTextFetcher extends AbstractFetcher {
 			}
 		}
 		return null;
+	}
+
+	/** Protects from running out of memory if the host sends an endless line */
+	private static InputStream limit(InputStream in) {
+		return new FilterInputStream(in) {
+			private int bytesRead;
+
+			@Override public int read(byte[] b, int off, int len) throws IOException {
+				var count = super.read(b, off, len);
+				if (count > 0) bytesRead += count;
+				if (bytesRead > MAX_RESPONSE_BYTES) throw new IOException("Response is too long");
+				return count;
+			}
+		};
 	}
 
 	protected String getResult(Matcher matcher, int port) {

@@ -4,6 +4,7 @@
 - Windows: show an error on unsupported versions older than Windows 10 instead of silently exiting #488
 - Added Slovak translation
 - Security: prevent command injection from scanned values (e.g. hostnames) in openers on Linux and Mac
+- Security: limit the response size in Web detect, HTTP Sender and HTTP Proxy fetchers to avoid running out of memory
 
 3.12.2:
 - Windows installer: Italian and Spanish translations and file properties #562
