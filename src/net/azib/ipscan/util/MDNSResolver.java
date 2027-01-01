@@ -9,15 +9,21 @@ import java.net.InetAddress;
 import java.net.MulticastSocket;
 
 public class MDNSResolver implements Closeable {
-	InetAddress mdnsIP = InetAddress.getByName("224.0.0.251");
-	private int mdnsPort = 5353;
+	private InetAddress multicastIP;
+	private int port;
 	MulticastSocket socket = new MulticastSocket();
 
 	public MDNSResolver(int timeout) throws IOException {
+		this(timeout, "224.0.0.251", 5353);
+	}
+
+	protected MDNSResolver(int timeout, String multicastIP, int port) throws IOException {
+		this.multicastIP = InetAddress.getByName(multicastIP);
+		this.port = port;
 		socket.setSoTimeout(timeout);
 		socket.setTimeToLive(1);
 		// TODO: iPhones respond only back to the multicast address and port 5353 provided requestId == 0
-		// socket.joinGroup(mdnsIP);
+		// socket.joinGroup(multicastIP);
 	}
 
 	void writeName(DataOutputStream out, String name) throws IOException {
@@ -65,17 +71,31 @@ public class MDNSResolver implements Closeable {
 		var addr = ip.getAddress();
 		var requestId = (addr[2] & 0xFF) * 0xFF + (addr[3] & 0xFF);
 		var request = dnsRequest(requestId, reverseName(addr));
-		socket.send(new DatagramPacket(request, request.length, mdnsIP, mdnsPort));
+		socket.send(new DatagramPacket(request, request.length, multicastIP, port));
 
 		var respPacket = new DatagramPacket(new byte[512], 512);
 		socket.receive(respPacket);
 		var response = respPacket.getData();
 		if (response[0] != request[0] || response[1] != request[1]) return null;
-		int numQueries = response[5];
-		var offset = (numQueries == 0 ? 12 : request.length) + 2 + 2 + 2 + 4 + 2;
-		var nameLength = respPacket.getLength() - offset;
+		return decodeAnswer(response, respPacket.getLength(), request.length);
+	}
+
+	String decodeAnswer(byte[] response, int length, int requestLength) {
+		int numQueries = response[5], numAnswers = response[7];
+		if (numAnswers == 0) return null;
+		var offset = skipName(response, numQueries == 0 ? 12 : requestLength, length) + 2 + 2 + 4 + 2;
+		var nameLength = length - offset;
 		if (nameLength <= 0) return null;
 		return decodeName(response, offset, nameLength);
+	}
+
+	/** The name can be either written in full or be a 2-byte pointer to the same name in the query */
+	private int skipName(byte[] data, int offset, int length) {
+		while (offset < length && data[offset] != 0) {
+			if ((data[offset] & 0xC0) == 0xC0) return offset + 2;
+			offset += 1 + (data[offset] & 0xFF);
+		}
+		return offset + 1;
 	}
 
 	public void close() {

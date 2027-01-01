@@ -6,25 +6,29 @@ package net.azib.ipscan.fetchers;
 
 import net.azib.ipscan.config.LoggerFactory;
 import net.azib.ipscan.core.ScanningSubject;
+import net.azib.ipscan.util.LLMNRResolver;
 import net.azib.ipscan.util.MDNSResolver;
 import net.azib.ipscan.util.NetBIOSResolver;
 
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.util.concurrent.Callable;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.logging.Logger;
 
 import static java.util.Arrays.asList;
 import static java.util.logging.Level.FINE;
 import static java.util.logging.Level.WARNING;
 
 /**
- * HostnameFetcher retrieves hostnames of IP addresses by reverse DNS lookups.
+ * HostnameFetcher retrieves hostnames of IP addresses by reverse DNS lookups,
+ * falling back to mDNS, NetBIOS, and LLMNR in the local network.
  * 
  * @author Anton Keks
  */
@@ -106,37 +110,45 @@ public class HostnameFetcher extends AbstractFetcher {
 		return result.toString();
 	}
 
-	private String resolveWithMulticastDNS(ScanningSubject subject) {
+	private String resolveWithMulticastDNS(ScanningSubject subject) throws IOException {
 		try (var resolver = new MDNSResolver(subject.getAdaptedPortTimeout())) {
 			return resolver.resolve(subject.getAddress());
 		}
-		catch (SocketTimeoutException | SocketException e) {
-			return null;
-		}
-		catch (Exception e) {
-			LOG.log(WARNING, "Failed to query mDNS for " + subject, e);
-			return null;
-		}
 	}
 
-	private String resolveWithNetBIOS(ScanningSubject subject) {
+	private String resolveWithNetBIOS(ScanningSubject subject) throws IOException {
 		try (var resolver = new NetBIOSResolver(subject.getAdaptedPortTimeout())) {
 			var names = resolver.resolve(subject.getAddress());
 			return names == null ? null : names[0];
 		}
+	}
+
+	private String resolveWithLLMNR(ScanningSubject subject) throws IOException {
+		if (subject.isIPv6()) return null;
+		try (var resolver = new LLMNRResolver(subject.getAdaptedPortTimeout(), subject.getInterface())) {
+			return resolver.resolve(subject.getAddress());
+		}
+	}
+
+	private String resolveLocal(String protocol, Callable<String> resolver) {
+		try {
+			return resolver.call();
+		}
 		catch (SocketTimeoutException | SocketException e) {
 			return null;
 		}
 		catch (Exception e) {
-			LOG.log(WARNING, "Failed to query NetBIOS for " + subject, e);
+			LOG.log(WARNING, "Failed to query " + protocol, e);
 			return null;
 		}
 	}
 
 	public Object scan(ScanningSubject subject) {
 		var name = resolveWithRegularDNS(subject.getAddress());
-		if (name == null && subject.isLocal()) name = resolveWithMulticastDNS(subject);
-		if (name == null && subject.isLocal()) name = resolveWithNetBIOS(subject);
+		if (!subject.isLocal()) return name;
+		if (name == null) name = resolveLocal("mDNS for " + subject, () -> resolveWithMulticastDNS(subject));
+		if (name == null) name = resolveLocal("NetBIOS for " + subject, () -> resolveWithNetBIOS(subject));
+		if (name == null) name = resolveLocal("LLMNR for " + subject, () -> resolveWithLLMNR(subject));
 		return name;
 	}
 }

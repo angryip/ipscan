@@ -3,6 +3,7 @@
 - Text File feeder: scan whole networks specified in CIDR notation, e.g. 192.168.0.0/24 #470 #404
 - Windows: show an error on unsupported versions older than Windows 10 instead of silently exiting #488
 - Added Slovak translation
+- Hostname fetcher: use LLMNR to resolve names of local Windows hosts that do not respond to mDNS or NetBIOS
 - Security: prevent command injection from scanned values (e.g. hostnames) in openers on Linux and Mac
 - Security: limit the response size in Web detect, HTTP Sender and HTTP Proxy fetchers to avoid running out of memory
 
